@@ -1,0 +1,67 @@
+version: '3.8'
+
+services:
+  # Database Service
+  db:
+    image: mysql:8.0
+    container_name: eventzen-db
+    environment:
+      # Password aligned with your application.properties
+      MYSQL_ROOT_PASSWORD: root@123
+      MYSQL_DATABASE: eventzen
+    ports:
+      - "3306:3306"
+    volumes:
+      # Mount the database SQL scripts so they run automatically when the DB initializes
+      - ./database:/docker-entrypoint-initdb.d
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-proot@123"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Java Auth Service
+  auth-service:
+    build:
+      context: ./backend/auth-service
+    container_name: eventzen-auth
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      - DB_HOST=db
+      - DB_PORT=3306
+      - DB_USER=root
+      - DB_NAME=eventzen
+      - SERVER_PORT=8081
+    ports:
+      - "8081:8081"
+
+  # Node Core Service
+  core-service:
+    build:
+      context: ./backend/core-service
+    container_name: eventzen-core
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      - DB_HOST=db
+      - DB_PORT=3306
+      - DB_USER=root
+      - DB_PASSWORD=root@123
+      - DB_NAME=eventzen
+      - PORT=3000
+    ports:
+      - "3000:3000"
+
+  # React Frontend
+  frontend:
+    build:
+      context: ./frontend/web
+    container_name: eventzen-frontend
+    depends_on:
+      - auth-service
+      - core-service
+    ports:
+      - "80:80"
